@@ -614,6 +614,7 @@ jobs:
                   thumbView?.setImageBitmap(b)
                   cropRow?.visibility = View.VISIBLE
                   hintView?.visibility = View.GONE
+                  handler.postDelayed({ launchLens() }, 180)
               }
 
               // ---------- нижняя панель ----------
@@ -646,9 +647,12 @@ jobs:
                       else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                           Configuration.UI_MODE_NIGHT_YES
                   }
-                  val bgColor = if (night) 0xFF303134.toInt() else 0xFFFFFFFF.toInt()
+                  // Компактная тёмная панель в стиле Google Search.
+                  val panelColor = if (night) 0xFF171717.toInt() else 0xFFF7F8FA.toInt()
+                  val fieldColor = if (night) 0xFF292A2D.toInt() else 0xFFFFFFFF.toInt()
                   val fgColor = if (night) 0xFFE8EAED.toInt() else 0xFF202124.toInt()
                   val hintColor = if (night) 0xFF9AA0A6.toInt() else 0xFF5F6368.toInt()
+                  val accent = if (night) 0xFFE8EAED.toInt() else 0xFF3C4043.toInt()
 
                   val root = object : FrameLayout(this) {
                       override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -660,7 +664,6 @@ jobs:
                       }
                   }
                   if (!hasShot) {
-                      // без снимка тап вне панели ловим через ACTION_OUTSIDE
                       root.setOnTouchListener { _, ev ->
                           if (ev.action == MotionEvent.ACTION_OUTSIDE) {
                               closePanel()
@@ -672,28 +675,26 @@ jobs:
                   val opacity = Prefs.int(this, Prefs.OPACITY)
                   val card = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(dp(8), dp(6), dp(6), dp(6))
+                      setPadding(dp(8), dp(8), dp(8), dp(8))
                       background = GradientDrawable().apply {
-                          setColor(bgColor)
-                          cornerRadius = dp(28).toFloat()
+                          setColor(panelColor)
+                          cornerRadius = dp(32).toFloat()
                           alpha = opacity * 255 / 100
                       }
-                      elevation = dp(8).toFloat()
+                      elevation = dp(10).toFloat()
                       isClickable = true
                   }
 
-                  // подсказка
                   val hintLabel = TextView(this).apply {
-                      text = "Обведите объект на экране пальцем"
-                      textSize = 13f
+                      text = "Обведите объект на экране"
+                      textSize = 12f
                       setTextColor(hintColor)
                       gravity = Gravity.CENTER
-                      setPadding(0, dp(6), 0, dp(2))
+                      setPadding(0, dp(2), 0, dp(8))
                       visibility = if (hasShot) View.VISIBLE else View.GONE
                   }
                   hintView = hintLabel
 
-                  // выбранный фрагмент + действия
                   val thumb = ImageView(this).apply {
                       scaleType = ImageView.ScaleType.CENTER_CROP
                       outlineProvider = object : ViewOutlineProvider() {
@@ -707,32 +708,43 @@ jobs:
                   val row = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      setPadding(dp(8), dp(6), dp(8), dp(6))
+                      setPadding(dp(4), dp(2), dp(4), dp(8))
                       visibility = View.GONE
                   }
-                  row.addView(thumb, LinearLayout.LayoutParams(dp(56), dp(56)))
-                  row.addView(chip("Google Lens") { searchImage(false) },
-                      LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
-                  row.addView(chip("В браузере") { searchImage(true) },
-                      LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+                  row.addView(thumb, LinearLayout.LayoutParams(dp(42), dp(42)))
+                  row.addView(TextView(this).apply {
+                      text = "Открываю Google Lens…"
+                      textSize = 13f
+                      setTextColor(fgColor)
+                      setPadding(dp(10), 0, 0, 0)
+                  }, LinearLayout.LayoutParams(-2, -2))
                   cropRow = row
 
-                  // строка ввода
                   val bar = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      setPadding(dp(10), 0, 0, 0)
+                  }
+
+                  val searchField = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(12), 0, dp(4), 0)
+                      background = GradientDrawable().apply {
+                          setColor(fieldColor)
+                          cornerRadius = dp(28).toFloat()
+                      }
                   }
                   val logo = GoogleLogoView(this)
                   val edit = EditText(this).apply {
                       background = null
-                      hint = "Поиск в Google"
+                      hint = "Поиск"
                       inputType = InputType.TYPE_CLASS_TEXT
                       isSingleLine = true
                       imeOptions = EditorInfo.IME_ACTION_SEARCH
                       textSize = 16f
                       setTextColor(fgColor)
                       setHintTextColor(hintColor)
+                      setPadding(0, 0, 0, 0)
                       setOnEditorActionListener { v, actionId, ev ->
                           if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                               (ev != null && ev.keyCode == KeyEvent.KEYCODE_ENTER)
@@ -742,12 +754,41 @@ jobs:
                           } else false
                       }
                   }
-                  val mic = icon(R.drawable.ic_mic, 0xFF4285F4.toInt()) { startVoice() }
-                  val go = icon(R.drawable.ic_search, 0xFF4285F4.toInt()) { search(edit.text.toString()) }
-                  bar.addView(logo, LinearLayout.LayoutParams(dp(24), dp(24)))
-                  bar.addView(edit, LinearLayout.LayoutParams(0, dp(52), 1f).apply { leftMargin = dp(12) })
-                  bar.addView(mic, LinearLayout.LayoutParams(dp(48), dp(48)))
-                  bar.addView(go, LinearLayout.LayoutParams(dp(48), dp(48)))
+                  val mic = icon(R.drawable.ic_mic, accent) { startVoice() }
+                  searchField.addView(logo, LinearLayout.LayoutParams(dp(24), dp(24)))
+                  searchField.addView(edit, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                      leftMargin = dp(10)
+                  })
+                  searchField.addView(mic, LinearLayout.LayoutParams(dp(44), dp(48)))
+
+                  fun roundAction(label: String, description: String, click: () -> Unit): TextView =
+                      TextView(this).apply {
+                          text = label
+                          contentDescription = description
+                          textSize = 19f
+                          gravity = Gravity.CENTER
+                          setTextColor(accent)
+                          background = GradientDrawable().apply {
+                              setColor(fieldColor)
+                              shape = GradientDrawable.OVAL
+                          }
+                          isClickable = true
+                          isFocusable = true
+                          setOnClickListener { click() }
+                      }
+
+                  val music = roundAction("♫", "Поиск музыки") { searchMusic() }
+                  val translate = roundAction("文A", "Перевести текст") {
+                      translateText(edit.text.toString())
+                  }
+
+                  bar.addView(searchField, LinearLayout.LayoutParams(0, dp(52), 1f))
+                  bar.addView(music, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                      leftMargin = dp(6)
+                  })
+                  bar.addView(translate, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                      leftMargin = dp(6)
+                  })
 
                   card.addView(hintLabel, LinearLayout.LayoutParams(-1, -2))
                   card.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -781,7 +822,6 @@ jobs:
                   }
                   panelRoot = root
 
-                  // анимация появления снизу
                   card.alpha = 0f
                   card.translationY = dp(56).toFloat()
                   card.animate().alpha(1f).translationY(0f)
@@ -868,40 +908,65 @@ jobs:
                   }
               }
 
-              private fun searchImage(viaBrowser: Boolean) {
+              private fun launchLens() {
                   val uri = saveCrop()
                   if (uri == null) {
-                      Toast.makeText(this, "Не удалось сохранить фрагмент", Toast.LENGTH_LONG).show()
+                      Toast.makeText(this, "Не удалось сохранить выделенную область", Toast.LENGTH_LONG).show()
                       return
                   }
                   closePanel()
-                  if (viaBrowser) {
-                      Toast.makeText(
-                          this,
-                          "Фрагмент сохранён в галерее (Pictures/QuickGoogle). Нажмите значок камеры и выберите его.",
-                          Toast.LENGTH_LONG
-                      ).show()
-                      openUrl("https://www.google.com/imghp")
-                      return
-                  }
                   val send = Intent(Intent.ACTION_SEND).apply {
                       type = "image/png"
                       putExtra(Intent.EXTRA_STREAM, uri)
-                      clipData = ClipData.newRawUri("", uri)
+                      clipData = ClipData.newRawUri("Выделенная область", uri)
                       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                      setPackage("com.google.android.googlequicksearchbox")
                   }
                   try {
-                      // если установлено приложение Google — отправляем сразу в него (Lens)
-                      startActivity(Intent(send).setPackage("com.google.android.googlequicksearchbox"))
+                      startActivity(send)
                   } catch (_: Exception) {
-                      try {
-                          startActivity(
-                              Intent.createChooser(send, "Искать по картинке")
-                                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                          )
-                      } catch (_: Exception) {
-                          Toast.makeText(this, "Нет приложения для поиска по картинке", Toast.LENGTH_LONG).show()
-                      }
+                      Toast.makeText(
+                          this,
+                          "Установите или обновите приложение Google — оно нужно для открытия Lens.",
+                          Toast.LENGTH_LONG
+                      ).show()
+                  }
+              }
+
+              private fun searchMusic() {
+                  val intent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                      putExtra(android.app.SearchManager.QUERY, "распознать музыку")
+                      setPackage("com.google.android.googlequicksearchbox")
+                      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  }
+                  try {
+                      startActivity(intent)
+                  } catch (_: Exception) {
+                      openUrl("https://www.google.com/search?q=" + Uri.encode("распознать музыку"))
+                  }
+              }
+
+              private fun translateText(text: String) {
+                  val value = text.trim()
+                  if (value.isEmpty()) {
+                      Toast.makeText(this, "Сначала введите текст для перевода", Toast.LENGTH_SHORT).show()
+                      return
+                  }
+                  closePanel()
+                  val send = Intent(Intent.ACTION_SEND).apply {
+                      type = "text/plain"
+                      putExtra(Intent.EXTRA_TEXT, value)
+                      setPackage("com.google.android.apps.translate")
+                      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  }
+                  try {
+                      startActivity(send)
+                  } catch (_: Exception) {
+                      Toast.makeText(
+                          this,
+                          "Установите Google Переводчик, чтобы пользоваться этой кнопкой.",
+                          Toast.LENGTH_LONG
+                      ).show()
                   }
               }
           }
